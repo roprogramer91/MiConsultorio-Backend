@@ -1,0 +1,127 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String      @id @default(uuid())
+  email         String      @unique
+  password      String?     // Optional for Google OAuth users
+  name          String
+  googleId      String?     @unique
+  refreshToken  String?     @db.Text
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  
+  patients      Patient[]
+  pushTokens    PushToken[]
+}
+
+model Patient {
+  id                String           @id @default(uuid())
+  firstName         String
+  lastName          String
+  dni               String           @unique
+  age               Int
+  chronicIllness    String?          // Enfermedad crónica si la tiene
+  medicalBackground String?          @db.Text // Antecedentes médicos
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  
+  userId            String
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  medicalHistory    MedicalHistory[]
+  appointments      Appointment[]
+  
+  @@index([userId])
+  @@index([dni])
+}
+
+model MedicalHistory {
+  id          String   @id @default(uuid())
+  date        DateTime @default(now())
+  diagnosis   String   @db.Text
+  treatment   String?  @db.Text
+  notes       String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  patientId   String
+  patient     Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  
+  @@index([patientId])
+  @@index([date])
+}
+
+model Appointment {
+  id              String             @id @default(uuid())
+  dateTime        DateTime
+  notes           String?            @db.Text
+  price           Float?
+  paymentStatus   PaymentStatus      @default(PENDING)
+  status          AppointmentStatus  @default(SCHEDULED)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  
+  patientId       String
+  patient         Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  
+  userId          String
+  
+  notifications   NotificationLog[]
+  
+  @@index([patientId])
+  @@index([dateTime])
+  @@index([status])
+}
+
+model PushToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  deviceId  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+}
+
+model NotificationLog {
+  id             String           @id @default(uuid())
+  type           NotificationType
+  sentAt         DateTime         @default(now())
+  status         String           // 'sent', 'failed', 'pending'
+  errorMessage   String?
+  
+  appointmentId  String
+  appointment    Appointment      @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  
+  @@index([appointmentId])
+  @@index([sentAt])
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum NotificationType {
+  DAY_BEFORE    // 24 hours before
+  HALF_HOUR     // 30 minutes before
+}
